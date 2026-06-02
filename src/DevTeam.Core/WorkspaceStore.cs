@@ -168,6 +168,29 @@ public class WorkspaceStore
         return normalized;
     }
 
+    /// <summary>
+    /// Deletes scope-specific artifact directories and plan.md, leaving config files
+    /// (workspace.json, codebase-context.md, brownfield-delta.md) intact.
+    /// Call after archiving the current scope and before saving the reset state.
+    /// </summary>
+    public void PurgeScope()
+    {
+        foreach (var directory in new[] { "runs", "decisions", "artifacts", "issues" })
+        {
+            var path = Path.Combine(WorkspacePath, directory);
+            if (_fs.DirectoryExists(path))
+            {
+                _fs.DeleteDirectory(path, true);
+            }
+        }
+
+        var planPath = Path.Combine(WorkspacePath, "plan.md");
+        if (_fs.FileExists(planPath))
+        {
+            _fs.DeleteFile(planPath);
+        }
+    }
+
     private void ResetWorkspaceArtifacts()
     {
         if (!_fs.DirectoryExists(WorkspacePath))
@@ -216,7 +239,8 @@ public class WorkspaceStore
             NextQuestionId = manifest.NextQuestionId,
             NextRunId = manifest.NextRunId,
             NextDecisionId = manifest.NextDecisionId,
-            NextPipelineId = manifest.NextPipelineId
+            NextPipelineId = manifest.NextPipelineId,
+            ScopeNumber = manifest.ScopeNumber
         };
     }
 
@@ -250,7 +274,8 @@ public class WorkspaceStore
             NextQuestionId = state.NextQuestionId,
             NextRunId = state.NextRunId,
             NextDecisionId = state.NextDecisionId,
-            NextPipelineId = state.NextPipelineId
+            NextPipelineId = state.NextPipelineId,
+            ScopeNumber = state.ScopeNumber
         };
     }
 
@@ -593,6 +618,7 @@ public class WorkspaceStore
         public int NextRunId { get; init; } = 1;
         public int NextDecisionId { get; init; } = 1;
         public int NextPipelineId { get; init; } = 1;
+        public int ScopeNumber { get; init; } = 1;
     }
 
     private sealed class FlexibleDateTimeOffsetJsonConverter : JsonConverter<DateTimeOffset>

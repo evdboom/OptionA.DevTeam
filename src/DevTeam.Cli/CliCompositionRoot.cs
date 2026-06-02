@@ -47,6 +47,7 @@ internal static class CliCompositionRoot
             new CustomizeWorkspaceCommandModule(new CustomizeWorkspaceCommandHandler(output)),
             new ExportWorkspaceCommandModule(new ExportWorkspaceCommandHandler(workspacePath, output)),
             new ImportWorkspaceCommandModule(new ImportWorkspaceCommandHandler(workspacePath, output)),
+            new NewScopeCommandModule(new NewScopeCommandHandler(store, runtime, output)),
             new GitHubSyncCommandModule(new GitHubSyncCommandHandler(store, runtime, output, githubSyncOrchestrator)),
             new BrownfieldLogCommandModule(new BrownfieldLogCommandHandler(workspacePath, output)),
             new WorkspaceMcpCommandModule(new WorkspaceMcpCommandHandler(workspaceMcpHost)),

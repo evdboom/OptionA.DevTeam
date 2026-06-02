@@ -29,6 +29,7 @@ internal sealed partial class ShellService
         sb.AppendLine("  [cyan]/customize[/] [[--force]]    [dim]Copy default prompt assets to .devteam-source/ for editing[/]");
         sb.AppendLine("  [cyan]/export[/] [[--output PATH]]  [dim]Package the current workspace for handoff or backup[/]");
         sb.AppendLine("  [cyan]/import[/] --input PATH [[--force]]  [dim]Import a previously exported workspace archive[/]");
+        sb.AppendLine("  [cyan]/new-scope[/]             [dim]Archive current scope and reset workspace for the next goal[/]");
         sb.AppendLine("  [cyan]/start-here[/] [[new|medior|expert]]  [dim]Show the guided onboarding flow for your persona[/]");
         sb.AppendLine("  [cyan]/bug[/] [[--save PATH]] [[--redact-paths true|false]]  [dim]Generate a sanitized bug report draft[/]");
         sb.AppendLine("  [cyan]/status[/]               [dim]Show workspace phase, open issues, and stall state[/]");

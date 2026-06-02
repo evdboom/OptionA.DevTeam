@@ -18,9 +18,15 @@ public sealed class BudgetState
     /// </summary>
     public double PerRunPremiumLimit { get; set; } = 15;
     
-    /// <summary>Total credits committed across all runs.</summary>
+    /// <summary>Total credits committed in the current scope.</summary>
     public double CreditsCommitted { get; set; }
-    
-    /// <summary>Total premium credits committed across all runs.</summary>
+
+    /// <summary>Total premium credits committed in the current scope.</summary>
     public double PremiumCreditsCommitted { get; set; }
+
+    /// <summary>Cumulative credits committed across all scopes (survives scope resets).</summary>
+    public double LifetimeCreditsCommitted { get; set; }
+
+    /// <summary>Cumulative premium credits committed across all scopes (survives scope resets).</summary>
+    public double LifetimePremiumCreditsCommitted { get; set; }
 }

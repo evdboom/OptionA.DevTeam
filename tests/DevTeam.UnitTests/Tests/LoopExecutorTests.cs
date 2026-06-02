@@ -21,6 +21,7 @@ internal static class LoopExecutorTests
         new("NormalVerbosity_OrchestratorRequest_PassesVisibilityHooks", NormalVerbosity_OrchestratorRequest_PassesVisibilityHooks),
         new("OrchestratorVisibilityHooks_LogSpawnAndInlineEvents", OrchestratorVisibilityHooks_LogSpawnAndInlineEvents),
         new("OrchestratorVisibilityHooks_AbortOnError", OrchestratorVisibilityHooks_AbortOnError),
+        new("RunAsync_CapturesChangedPaths_ForParallelBatch", RunAsync_CapturesChangedPaths_ForParallelBatch),
     ];
 
     private static WorkspaceState BuildStateWithIssue(WorkspaceStore store, string title, string role = "developer")
@@ -571,5 +572,56 @@ internal static class LoopExecutorTests
         var decision = hooks.OnErrorOccurred!("tool", "fatal");
         Assert.That(decision == ErrorHandlingDecision.Abort,
             $"Expected orchestrator visibility hook errors to abort, got: {decision}");
+    }
+
+    private static async Task RunAsync_CapturesChangedPaths_ForParallelBatch()
+    {
+        // Verify that changed paths are captured even when multiple issues run in parallel
+        // (previously the canCaptureChangedPathsReliably guard suppressed all path reporting
+        // for batches with more than one run in non-worktree mode).
+        var fs = new InMemoryFileSystem();
+        var store = new WorkspaceStore("test-ws", fs);
+        var runtime = new DevTeamRuntime(new FakeSystemClock());
+        var state = store.Initialize("C:\\test-repo", 1000, 200);
+        state.Phase = WorkflowPhase.Execution;
+
+        foreach (var title in new[] { "Implement feature A", "Implement feature B" })
+        {
+            state.Issues.Add(new IssueItem
+            {
+                Id = state.NextIssueId++,
+                Title = title,
+                RoleSlug = "developer",
+                Status = ItemStatus.Open,
+                Priority = 50
+            });
+        }
+
+        state.ExecutionSelection = new ExecutionSelectionState
+        {
+            SelectedIssueIds = state.Issues.Select(i => i.Id).ToList(),
+            Rationale = "test parallel batch"
+        };
+        runtime.QueueExecutionSelection(state);
+        store.Save(state);
+
+        var git = new FakeGitRepository { PathsChangedSinceResult = ["src/FeatureA.cs"] };
+        var factory = new FuncAgentClientFactory(_ => new FakeAgentClient("OUTCOME: completed\nSUMMARY:\nDone."));
+        var executor = new LoopExecutor(runtime, store, factory, gitRepository: git, fileSystem: fs);
+
+        var options = new LoopExecutionOptions
+        {
+            MaxIterations = 1,
+            MaxSubagents = 2,
+            AgentTimeout = TimeSpan.FromSeconds(30)
+        };
+        await executor.RunAsync(state, options);
+
+        var reloaded = store.Load();
+        foreach (var run in reloaded.AgentRuns)
+        {
+            Assert.That(run.ChangedPaths.Count > 0,
+                $"Expected run #{run.Id} (issue #{run.IssueId}) to record changed paths in parallel batch, but got none.");
+        }
     }
 }

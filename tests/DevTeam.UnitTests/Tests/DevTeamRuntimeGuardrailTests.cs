@@ -6,6 +6,8 @@ internal static class DevTeamRuntimeGuardrailTests
     [
         new("AddGeneratedIssues_InfersFrontendDeveloper_ForBlazorWork", AddGeneratedIssues_InfersFrontendDeveloper_ForBlazorWork),
         new("AddGeneratedIssues_DoesNotSpecializeAliasRole", AddGeneratedIssues_DoesNotSpecializeAliasRole),
+        new("AddGeneratedIssues_NormalizesDoubledVerbPrefix", AddGeneratedIssues_NormalizesDoubledVerbPrefix),
+        new("AddGeneratedIssues_PreservesNonDoubledTitle", AddGeneratedIssues_PreservesNonDoubledTitle),
         new("CompleteRun_CreatesReviewerIssue_ForMeaningfulImplementation", CompleteRun_CreatesReviewerIssue_ForMeaningfulImplementation),
         new("CompleteRun_CreatesReviewerIssue_OnCadenceWithoutDiff", CompleteRun_CreatesReviewerIssue_OnCadenceWithoutDiff),
         new("CompleteRun_CreatesAuditorIssue_ForLargeChangeFootprint", CompleteRun_CreatesAuditorIssue_ForLargeChangeFootprint),
@@ -367,6 +369,95 @@ internal static class DevTeamRuntimeGuardrailTests
         var result = DevTeamRuntime.IsScopeComplete(state);
 
         Assert.That(!result, "Expected IsScopeComplete=false outside of Execution phase.");
+        return Task.CompletedTask;
+    }
+
+    private static Task AddGeneratedIssues_NormalizesDoubledVerbPrefix()
+    {
+        // Verifies the "Implement Implement X" pattern is collapsed to "Implement X".
+        // This happens when a reviewer agent proposes a follow-on developer issue by
+        // prepending "Implement " to the parent developer issue title which already starts
+        // with "Implement ".
+        var runtime = new DevTeamRuntime(new FakeSystemClock());
+        var state = BuildStateWithRoles();
+
+        var sourceIssue = new IssueItem
+        {
+            Id = state.NextIssueId++,
+            Title = "Review Implement OAuth",
+            RoleSlug = "reviewer",
+            Status = ItemStatus.Done,
+            Priority = 70
+        };
+        state.Issues.Add(sourceIssue);
+
+        var testCases = new[]
+        {
+            ("Implement Implement OAuth flow", "Implement OAuth flow"),
+            ("Add Add retry logic", "Add retry logic"),
+            ("Refactor Refactor session manager", "Refactor session manager"),
+            ("Create Create workspace helper", "Create workspace helper"),
+            ("Update Update README file", "Update README file"),
+            ("Fix Fix null reference in parser", "Fix null reference in parser"),
+        };
+
+        foreach (var (input, expected) in testCases)
+        {
+            // Reset so each title is unique and not de-duped
+            state.Issues.RemoveAll(i => i.Status == ItemStatus.Open && i.RoleSlug == "developer");
+
+            var created = runtime.AddGeneratedIssues(
+                state,
+                sourceIssue.Id,
+                [new GeneratedIssueProposal { Title = input, Detail = "Details.", RoleSlug = "developer", Priority = 60 }]);
+
+            var createdIssue = created.Single();
+            Assert.That(
+                string.Equals(createdIssue.Title, expected, StringComparison.Ordinal),
+                $"Expected doubled prefix to be stripped: '{input}' → '{expected}' but got '{createdIssue.Title}'.");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static Task AddGeneratedIssues_PreservesNonDoubledTitle()
+    {
+        // Titles that start with a verb but do NOT have a doubled prefix must not be modified.
+        var runtime = new DevTeamRuntime(new FakeSystemClock());
+        var state = BuildStateWithRoles();
+
+        var sourceIssue = new IssueItem
+        {
+            Id = state.NextIssueId++,
+            Title = "Source",
+            RoleSlug = "developer",
+            Status = ItemStatus.Done,
+            Priority = 70
+        };
+        state.Issues.Add(sourceIssue);
+
+        var titles = new[]
+        {
+            "Implement OAuth flow",
+            "Add retry logic to HTTP client",
+            "Refactor session manager",
+        };
+
+        foreach (var title in titles)
+        {
+            state.Issues.RemoveAll(i => i.Status == ItemStatus.Open && i.RoleSlug == "developer");
+
+            var created = runtime.AddGeneratedIssues(
+                state,
+                sourceIssue.Id,
+                [new GeneratedIssueProposal { Title = title, Detail = "Details.", RoleSlug = "developer", Priority = 60 }]);
+
+            var createdIssue = created.Single();
+            Assert.That(
+                string.Equals(createdIssue.Title, title, StringComparison.Ordinal),
+                $"Expected title '{title}' to be unchanged but got '{createdIssue.Title}'.");
+        }
+
         return Task.CompletedTask;
     }
 }

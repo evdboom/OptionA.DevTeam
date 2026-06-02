@@ -47,6 +47,44 @@ public class DevTeamRuntime
         return state.ActiveGoal;
     }
 
+    /// <summary>
+    /// Rolls the current scope's credit spend into lifetime totals, clears all scope-specific
+    /// collections (issues, runs, decisions, pipelines, questions, roadmap), resets ID sequences,
+    /// returns the workspace to <see cref="WorkflowPhase.Planning"/>, and bumps
+    /// <see cref="WorkspaceState.ScopeNumber"/>. Budget caps and repo-level config survive.
+    /// The caller is responsible for archiving before calling this method and for calling
+    /// <see cref="WorkspaceStore.PurgeScope"/> afterwards to remove stale artifact directories.
+    /// </summary>
+    public void StartNewScope(WorkspaceState state)
+    {
+        state.Budget.LifetimeCreditsCommitted += state.Budget.CreditsCommitted;
+        state.Budget.LifetimePremiumCreditsCommitted += state.Budget.PremiumCreditsCommitted;
+        state.Budget.CreditsCommitted = 0;
+        state.Budget.PremiumCreditsCommitted = 0;
+
+        state.Issues.Clear();
+        state.AgentRuns.Clear();
+        state.AgentSessions.Clear();
+        state.Decisions.Clear();
+        state.Pipelines.Clear();
+        state.Questions.Clear();
+        state.Roadmap.Clear();
+        state.Worktrees.Clear();
+
+        state.NextIssueId = 1;
+        state.NextRunId = 1;
+        state.NextDecisionId = 1;
+        state.NextPipelineId = 1;
+        state.NextQuestionId = 1;
+        state.NextRoadmapId = 1;
+
+        state.Phase = WorkflowPhase.Planning;
+        state.ActiveGoal = null;
+        state.ExecutionSelection = new ExecutionSelectionState();
+
+        state.ScopeNumber++;
+    }
+
     public void SetMode(WorkspaceState state, string modeSlug)
     {
         var normalized = modeSlug.Trim();
@@ -653,7 +691,7 @@ public class DevTeamRuntime
 
         foreach (var proposal in issues.Where(item => !string.IsNullOrWhiteSpace(item.Title)))
         {
-            var normalizedTitle = proposal.Title.Trim();
+            var normalizedTitle = NormalizeIssueTitle(proposal.Title.Trim());
             var normalizedRole = _issueService.ResolveRoleSlug(state, proposal.RoleSlug);
             normalizedRole = DeveloperRoleInference.InferSpecializedRole(
                 state,
@@ -989,6 +1027,28 @@ public class DevTeamRuntime
             .FirstOrDefault();
 
         return dependencyModelName is null ? null : ModelDefinition.InferFamily(dependencyModelName);
+    }
+
+    /// <summary>
+    /// Strips a doubled leading verb prefix from a generated issue title.
+    /// For example, when a reviewer agent proposes "Implement Implement OAuth"
+    /// (because it copied the parent developer issue title and prepended "Implement "),
+    /// this normalises it to "Implement OAuth".
+    /// </summary>
+    private static string NormalizeIssueTitle(string title)
+    {
+        ReadOnlySpan<string> verbs = ["Implement ", "Add ", "Refactor ", "Create ", "Update ", "Fix "];
+        foreach (var verb in verbs)
+        {
+            if (title.StartsWith(verb, StringComparison.OrdinalIgnoreCase)
+                && title.Length > verb.Length
+                && title[verb.Length..].StartsWith(verb, StringComparison.OrdinalIgnoreCase))
+            {
+                return title[verb.Length..];
+            }
+        }
+
+        return title;
     }
 
     private static bool IsReviewRole(string roleSlug)

@@ -36,4 +36,6 @@ public sealed class WorkspaceState
     public int NextRunId { get; set; } = 1;
     public int NextDecisionId { get; set; } = 1;
     public int NextPipelineId { get; set; } = 1;
+    /// <summary>Incremented on each scope reset; scope 1 is the initial scope.</summary>
+    public int ScopeNumber { get; set; } = 1;
 }

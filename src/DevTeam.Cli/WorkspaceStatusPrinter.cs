@@ -63,6 +63,12 @@ internal static class WorkspaceStatusPrinter
             $"[dim]({report.Budget.TotalCreditCap - report.Budget.CreditsCommitted:0.##} remaining)[/]  " +
             $"premium {report.Budget.PremiumCreditsCommitted:0.##}/{report.Budget.PremiumCreditCap} " +
             $"[dim]({report.Budget.PremiumCreditCap - report.Budget.PremiumCreditsCommitted:0.##} remaining)[/]");
+        if (report.Budget.LifetimeCreditsCommitted > 0)
+        {
+            AnsiConsole.MarkupLine(
+                $"[dim]Lifetime: {report.Budget.LifetimeCreditsCommitted + report.Budget.CreditsCommitted:0.##} credits, " +
+                $"premium {report.Budget.LifetimePremiumCreditsCommitted + report.Budget.PremiumCreditsCommitted:0.##}[/]");
+        }
 
         if (report.RoleUsage.Count > 0)
         {
@@ -126,6 +132,12 @@ internal static class WorkspaceStatusPrinter
             $"({ConsoleTheme.Number($"{budget.TotalCreditCap - budget.CreditsCommitted:0.##}")} remaining), " +
             $"premium {ConsoleTheme.BudgetUsage(budget.PremiumCreditsCommitted, budget.PremiumCreditCap)} " +
             $"({ConsoleTheme.Number($"{budget.PremiumCreditCap - budget.PremiumCreditsCommitted:0.##}")} remaining)");
+        if (budget.LifetimeCreditsCommitted > 0)
+        {
+            Console.WriteLine(
+                $"{ConsoleTheme.Label("Lifetime:")} {ConsoleTheme.Number($"{budget.LifetimeCreditsCommitted + budget.CreditsCommitted:0.##}")} credits total, " +
+                $"premium {ConsoleTheme.Number($"{budget.LifetimePremiumCreditsCommitted + budget.PremiumCreditsCommitted:0.##}")} total");
+        }
     }
 
     internal static string BuildRoleUsageMarkup(IReadOnlyList<RoleUsageSummary> roleUsage)
@@ -360,6 +372,7 @@ internal static class WorkspaceStatusPrinter
         Console.WriteLine("  customize [--force] Copy default roles, modes, and skills to .devteam-source/ for editing");
         Console.WriteLine("  export [--output PATH] [--workspace PATH]");
         Console.WriteLine("  import --input PATH [--force] [--workspace PATH]");
+        Console.WriteLine("  new-scope [--workspace PATH]  Archive current scope and reset workspace for the next goal");
         Console.WriteLine("  start-here [new|medior|expert] [--workspace PATH]  Show a persona-based onboarding guide");
         Console.WriteLine("  bug-report [--save PATH] [--redact-paths true|false] [--history-count N] [--error-count N] [--workspace PATH]");
         Console.WriteLine("  set-goal <TEXT> [--goal-file PATH] [--workspace PATH]");
@@ -413,6 +426,7 @@ internal static class WorkspaceStatusPrinter
         Console.WriteLine($"  {ConsoleTheme.Command("/customize")} [[--force]]    Copy default assets to .devteam-source/ for editing");
         Console.WriteLine($"  {ConsoleTheme.Command("/export")} [[--output PATH]]");
         Console.WriteLine($"  {ConsoleTheme.Command("/import")} --input PATH [[--force]]");
+        Console.WriteLine($"  {ConsoleTheme.Command("/new-scope")}             Archive current scope and reset workspace for the next goal");
         Console.WriteLine($"  {ConsoleTheme.Command("/start-here")} [[new|medior|expert]]    Show the guided onboarding flow for your persona");
         Console.WriteLine($"  {ConsoleTheme.Command("/bug")} [[--save PATH]] [[--redact-paths true|false]]");
         Console.WriteLine($"  {ConsoleTheme.Command("/status")}");

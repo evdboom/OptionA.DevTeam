@@ -55,6 +55,7 @@ internal sealed partial class ShellService(
     private string? _lastContextKey;
     private volatile string? _connectedStreamKey;
     private bool _keepAwakeEnabled;
+    private string? _pendingScopeResetGoal;
 
     // ── Public surface ─────────────────────────────────────────────────────────
 
@@ -140,6 +141,45 @@ internal sealed partial class ShellService(
     {
         line = line.Trim();
         if (string.IsNullOrEmpty(line)) return;
+
+        // ── Pending scope-reset confirmation ───────────────────────────────────
+        if (_pendingScopeResetGoal is not null)
+        {
+            var answer = line.ToLowerInvariant();
+            if (answer is "y" or "yes")
+            {
+                var pendingGoal = _pendingScopeResetGoal;
+                _pendingScopeResetGoal = null;
+                var current = _store.Load();
+                var archivedScope = current.ScopeNumber;
+                var archivesDir = Path.Combine(_store.WorkspacePath, "archives");
+                var ts = _clock.UtcNow.ToString("yyyyMMdd-HHmmss");
+                var exportedPath = WorkspaceArchiveService.Export(
+                    _store.WorkspacePath,
+                    Path.Combine(archivesDir, $"scope-{archivedScope}-{ts}.zip"));
+                _runtime.StartNewScope(current);
+                _store.PurgeScope();
+                _runtime.SetGoal(current, pendingGoal);
+                _store.Save(current);
+                AddSuccess($"Scope {archivedScope} archived to [dim]{Markup.Escape(Path.GetFileName(exportedPath))}[/]. Workspace reset — goal updated.");
+                RefreshContext(current);
+            }
+            else if (answer is "n" or "no" or "cancel" or "/cancel")
+            {
+                var pendingGoal = _pendingScopeResetGoal;
+                _pendingScopeResetGoal = null;
+                var current = _store.Load();
+                _runtime.SetGoal(current, pendingGoal);
+                _store.Save(current);
+                AddSuccess("Goal updated (scope not reset).");
+                RefreshContext(current);
+            }
+            else
+            {
+                AddHint("Type [cyan]y[/] to archive + reset, [cyan]n[/] to just update the goal, or [cyan]/cancel[/] to abort.");
+            }
+            return;
+        }
 
         AddHistory(line);
         if (line.StartsWith("/", StringComparison.Ordinal))
@@ -317,6 +357,31 @@ internal sealed partial class ShellService(
                         ?? throw new InvalidOperationException("Usage: /import --input PATH [--force]");
                     var importedPath = WorkspaceArchiveService.Import(inputPath, _store.WorkspacePath, GetBoolOption(options, "force", false));
                     AddSuccess($"Imported workspace into {Markup.Escape(importedPath)}");
+                    break;
+                }
+
+                case "new-scope":
+                {
+                    var current = _store.Load();
+                    var hasScope = current.Issues.Count > 0 || current.AgentRuns.Count > 0;
+                    if (!hasScope)
+                    {
+                        AddLine("No scope to archive — workspace is already clean.");
+                        break;
+                    }
+                    var archivedScope = current.ScopeNumber;
+                    var archivesDir = Path.Combine(_store.WorkspacePath, "archives");
+                    var ts = _clock.UtcNow.ToString("yyyyMMdd-HHmmss");
+                    var exportedPath = WorkspaceArchiveService.Export(
+                        _store.WorkspacePath,
+                        Path.Combine(archivesDir, $"scope-{archivedScope}-{ts}.zip"));
+                    _runtime.StartNewScope(current);
+                    _store.PurgeScope();
+                    _store.Save(current);
+                    AddSuccess($"Scope {archivedScope} archived to [dim]{Markup.Escape(Path.GetFileName(exportedPath))}[/]. Workspace reset to scope {current.ScopeNumber}.");
+                    AddHint("Use [cyan]/goal[/] to set a new goal.");
+                    PrintBudget(current.Budget);
+                    RefreshContext(current);
                     break;
                 }
 
@@ -529,6 +594,16 @@ internal sealed partial class ShellService(
                         GetOption(options, "goal-file"),
                         Environment.CurrentDirectory)
                         ?? throw new InvalidOperationException("Missing goal text. Provide inline text or --goal-file PATH.");
+                    var hasAccumulatedScope = current.Issues.Count > 0 || current.AgentRuns.Count > 0;
+                    var isDifferentGoal = current.ActiveGoal is not null
+                        && !string.Equals(current.ActiveGoal.GoalText, goal, StringComparison.Ordinal);
+                    if (hasAccumulatedScope && isDifferentGoal)
+                    {
+                        _pendingScopeResetGoal = goal;
+                        AddLine($"[bold]Scope change detected.[/] Workspace has {current.Issues.Count} issue(s) and {current.AgentRuns.Count} run(s) from scope {current.ScopeNumber}.");
+                        AddHint("Archive current scope and reset? Type [cyan]y[/] to archive + reset, or [cyan]n[/] to just update the goal.");
+                        break;
+                    }
                     _runtime.SetGoal(current, goal);
                     _store.Save(current);
                     AddSuccess("Updated active goal.");
@@ -1693,6 +1768,11 @@ internal sealed partial class ShellService(
             $"[dim]({budget.TotalCreditCap - budget.CreditsCommitted:0.##} remaining)[/], " +
             $"premium {budget.PremiumCreditsCommitted:0.##}/{budget.PremiumCreditCap} " +
             $"[dim]({budget.PremiumCreditCap - budget.PremiumCreditsCommitted:0.##} remaining)[/]");
+        if (budget.LifetimeCreditsCommitted > 0)
+        {
+            AddLine($"[dim]Lifetime: {budget.LifetimeCreditsCommitted + budget.CreditsCommitted:0.##} credits, " +
+                $"premium {budget.LifetimePremiumCreditsCommitted + budget.PremiumCreditsCommitted:0.##}[/]");
+        }
         AddLine($"Use [cyan]/budget --total <amount> --premium <amount>[/] to adjust caps.");
     }
 
